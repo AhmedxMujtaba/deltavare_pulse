@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Deltavare Pulse</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            background: #0d0800;
+            color: #ffb300;
+            font-family: 'Share Tech Mono', monospace;
+            padding: 16px;
+            min-height: 100vh;
+        }
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: repeating-linear-gradient(
+                0deg, transparent, transparent 2px,
+                rgba(0,0,0,0.13) 2px, rgba(0,0,0,0.13) 4px
+            );
+            pointer-events: none;
+            z-index: 9999;
+        }
+        body::after {
+            content: '';
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(ellipse at center, rgba(255,179,0,0.04) 0%, transparent 70%);
+            pointer-events: none;
+            z-index: 9998;
+            animation: flicker 8s infinite;
+        }
+        @keyframes flicker {
+            0%,95%,100%{opacity:1}96%{opacity:0.85}97%{opacity:1}98%{opacity:0.9}
+        }
+        h1 {
+            text-align: center;
+            font-size: clamp(1.1rem, 5vw, 1.8rem);
+            letter-spacing: 6px;
+            color: #ffb300;
+            text-shadow: 0 0 10px #ffb300, 0 0 30px #ff8c00;
+            margin-bottom: 4px;
+        }
+        .status {
+            text-align: center;
+            font-size: 0.65rem;
+            color: #b37700;
+            margin-bottom: 16px;
+            letter-spacing: 2px;
+        }
+        .live-dot {
+            display: inline-block;
+            width: 7px; height: 7px;
+            background: #ffb300;
+            border-radius: 50%;
+            margin-right: 6px;
+            box-shadow: 0 0 6px #ffb300;
+            animation: blink 1.5s step-end infinite;
+        }
+        @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+        .section-title {
+            font-size: 0.65rem;
+            color: #7a5200;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            margin: 20px 0 10px;
+            border-bottom: 1px solid #2a1500;
+            padding-bottom: 6px;
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+            margin-bottom: 4px;
+        }
+        .card {
+            background: #100900;
+            padding: 12px 10px;
+            border: 1px solid #7a4d00;
+            border-radius: 4px;
+            text-align: center;
+            box-shadow: 0 0 8px rgba(255,179,0,0.08), inset 0 0 8px rgba(0,0,0,0.5);
+            position: relative;
+        }
+        .card.wide { grid-column: span 2; }
+        .card::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; height: 1px;
+            background: linear-gradient(90deg, transparent, #ffb300, transparent);
+            opacity: 0.4;
+        }
+        .card h3 {
+            color: #7a5200;
+            font-size: 0.6rem;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            margin-bottom: 6px;
+        }
+        .value {
+            font-size: clamp(1.1rem, 4vw, 1.6rem);
+            font-weight: bold;
+            color: #ffb300;
+            text-shadow: 0 0 8px #ffb300;
+        }
+        .value.warn { color: #ff6600; text-shadow: 0 0 8px #ff6600; }
+        .energy-since {
+            font-size: 0.55rem;
+            color: #4a3000;
+            margin-top: 4px;
+            letter-spacing: 1px;
+        }
+        .docker-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+            gap: 10px;
+        }
+        .docker-card {
+            background: #100900;
+            border: 1px solid #7a4d00;
+            border-radius: 4px;
+            padding: 12px;
+            position: relative;
+            box-shadow: 0 0 8px rgba(255,179,0,0.06);
+        }
+        .docker-card::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; height: 1px;
+            background: linear-gradient(90deg, transparent, #ff8c00, transparent);
+            opacity: 0.4;
+        }
+        .docker-name {
+            font-size: 0.7rem;
+            color: #ffb300;
+            margin-bottom: 8px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .docker-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.65rem;
+            color: #7a5200;
+            margin-bottom: 3px;
+        }
+        .docker-row span:last-child { color: #ffb300; }
+        .docker-status {
+            display: inline-block;
+            width: 6px; height: 6px;
+            border-radius: 50%;
+            background: #22c55e;
+            box-shadow: 0 0 5px #22c55e;
+            margin-right: 5px;
+            vertical-align: middle;
+        }
+        .bar-track {
+            background: #1e0f00;
+            border-radius: 2px;
+            height: 4px;
+            margin-top: 6px;
+            overflow: hidden;
+        }
+        .bar-fill {
+            height: 100%;
+            border-radius: 2px;
+            background: #ffb300;
+            box-shadow: 0 0 4px #ffb300;
+            transition: width 0.4s ease;
+        }
+        .bar-fill.high { background: #ff4400; box-shadow: 0 0 4px #ff4400; }
+        .proc-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.65rem;
+        }
+        .proc-table th {
+            color: #4a3000;
+            text-align: left;
+            padding: 4px 6px;
+            border-bottom: 1px solid #2a1500;
+            letter-spacing: 1px;
+            font-size: 0.6rem;
+        }
+        .proc-table td {
+            padding: 5px 6px;
+            color: #ffb300;
+            border-bottom: 1px solid #150900;
+        }
+        .proc-table tr:hover td { background: #150900; }
+        .proc-table td.dim { color: #7a5200; }
+        .range-bar {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 16px;
+        }
+        .range-btn {
+            flex: 1;
+            background: #100900;
+            color: #b37700;
+            border: 1px solid #7a4d00;
+            padding: 7px 0;
+            font-family: 'Share Tech Mono', monospace;
+            font-size: 0.8rem;
+            letter-spacing: 1px;
+            cursor: pointer;
+            border-radius: 2px;
+            transition: all 0.15s;
+        }
+        .range-btn:hover, .range-btn.active {
+            background: #ffb300;
+            color: #0d0800;
+            border-color: #ffb300;
+            box-shadow: 0 0 10px rgba(255,179,0,0.4);
+        }
+        .charts { display: flex; flex-direction: column; gap: 12px; }
+        .chart-box {
+            background: #100900;
+            padding: 14px 10px 10px;
+            border: 1px solid #7a4d00;
+            border-radius: 4px;
+            box-shadow: 0 0 8px rgba(255,179,0,0.06), inset 0 0 8px rgba(0,0,0,0.5);
+        }
+        .chart-box h3 {
+            color: #7a5200;
+            font-size: 0.6rem;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            margin-bottom: 10px;
+        }
+        .error {
+            color: #ff4400;
+            font-size: 0.75rem;
+            margin-top: 12px;
+            text-align: center;
+            text-shadow: 0 0 6px #ff4400;
+            display: none;
+            letter-spacing: 1px;
+        }
+        .footer {
+            text-align: center;
+            margin-top: 20px;
+            font-size: 0.55rem;
+            color: #3a2000;
+            letter-spacing: 2px;
+        }
+        .empty {
+            color: #4a3000;
+            font-size: 0.7rem;
+            text-align: center;
+            padding: 16px;
+            letter-spacing: 1px;
+        }
+    </style>
+</head>
+<body>
+    <h1>DELTAVARE PULSE</h1>
+    <p class="status"><span class="live-dot"></span>SYSTEM MONITOR // LIVE FEED</p>
+
+    <p class="section-title">// SYSTEM</p>
+    <div class="grid">
+        <div class="card"><h3>CPU Temp</h3><div class="value" id="cpu-temp">--</div></div>
+        <div class="card"><h3>RAM Free</h3><div class="value" id="ram-free">--</div></div>
+        <div class="card"><h3>CPU Load</h3><div class="value" id="cpu-load">--</div></div>
+        <div class="card"><h3>Est. Power</h3><div class="value" id="est-power">--</div></div>
+        <div class="card wide">
+            <h3>Server Uptime</h3>
+            <div class="value" id="uptime">--</div>
+        </div>
+        <div class="card wide">
+            <h3>Energy Used Since Uptime</h3>
+            <div class="value" id="energy-used">--</div>
+            <div class="energy-since" id="energy-since"></div>
+        </div>
+    </div>
+
+    <p class="section-title">// DOCKER CONTAINERS</p>
+    <div class="docker-grid" id="docker-grid">
+        <div class="empty">LOADING...</div>
+    </div>
+
+    <p class="section-title">// TOP PROCESSES</p>
+    <div class="chart-box" style="padding:10px;">
+        <table class="proc-table">
+            <thead>
+                <tr>
+                    <th>PROCESS</th>
+                    <th>CPU %</th>
+                    <th>MEM %</th>
+                </tr>
+            </thead>
+            <tbody id="proc-tbody">
+                <tr><td colspan="3" class="empty">LOADING...</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <p class="section-title">// GRAPHS</p>
+    <div class="range-bar" id="graph-range">
+        <button class="range-btn graph-filter active" data-hours="1">1H</button>
+        <button class="range-btn graph-filter" data-hours="6">6H</button>
+        <button class="range-btn graph-filter" data-hours="24">24H</button>
+    </div>
+    <div class="charts">
+        <div class="chart-box"><h3>CPU Load %</h3><canvas id="loadChart"></canvas></div>
+        <div class="chart-box"><h3>CPU Temp °C</h3><canvas id="tempChart"></canvas></div>
+        <div class="chart-box"><h3>RAM Free MB</h3><canvas id="ramChart"></canvas></div>
+        <div class="chart-box"><h3>Est. Power W</h3><canvas id="powerChart"></canvas></div>
+    </div>
+
+    <p class="section-title" style="margin-top: 40px;">// LIFETIME ENERGY CONSUMPTION</p>
+    <div class="card wide" style="margin-bottom: 16px; border-color: #ff4400; box-shadow: 0 0 12px rgba(255,68,0,0.15);">
+        <h3 style="color: #ff4400;">ALL-TIME TOTAL (kWh)</h3>
+        <div class="value" id="lifetime-energy" style="color: #ff4400; font-size: 2.4rem; text-shadow: 0 0 15px #ff4400;">--</div>
+    </div>
+    <div class="range-bar" id="energy-range">
+        <button class="range-btn energy-filter active" data-mode="daily">DAILY</button>
+        <button class="range-btn energy-filter" data-mode="weekly">WEEKLY</button>
+        <button class="range-btn energy-filter" data-mode="monthly">MONTHLY</button>
+    </div>
+    <div class="chart-box" style="margin-bottom: 40px;">
+        <h3 id="energy-chart-title">DAILY ENERGY (kWh) — LAST 30 DAYS</h3>
+        <canvas id="energyTotalChart" height="120"></canvas>
+    </div>
+
+<p class="section-title" style="margin-top: 40px;">// REPORT</p>
+<div class="range-bar">
+    <button class="range-btn" id="dl-pdf">PDF</button>
+    <button class="range-btn" id="dl-csv">CSV</button>
+    <button class="range-btn" id="dl-json">JSON</button>
+    <button class="range-btn" id="dl-txt">TXT</button>
+</div>
+
+    <p id="error" class="error"></p>
+    <p class="footer">DELTAVARE SOLUTIONS // HP PRO 3300 // i3-2120 // 65W TDP</p>
+
+    <script>
+        const API = 'http://192.168.100.5:3000';
+        const TDP = 65, IDLE_W = 10;
+        let activeHours = 1;
+
+        function makeChart(id, color, yMin, yMax) {
+            return new Chart(document.getElementById(id), {
+                type: 'line',
+                data: { labels: [], datasets: [{ data: [], borderColor: color, backgroundColor: color + '18', fill: true, tension: 0.3, pointRadius: 0, borderWidth: 1.5 }] },
+                options: {
+                    animation: false,
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    aspectRatio: window.innerWidth < 480 ? 2 : 3,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: {
+                            grid: { color: '#1e0f00' },
+                            ticks: {
+                                color: '#7a5200',
+                                font: { family: 'Share Tech Mono', size: 9 },
+                                maxTicksLimit: window.innerWidth < 480 ? 4 : 6,
+                                maxRotation: 0,
+                                autoSkip: true,
+                                callback: function(val) {
+                                    const l = this.getLabelForValue(val);
+                                    return l ? l.substring(0, 5) : '';
+                                }
+                            }
+                        },
+                        y: {
+                            min: yMin ?? undefined,
+                            max: yMax ?? undefined,
+                            grid: { color: '#1e0f00' },
+                            ticks: {
+                                color: '#7a5200',
+                                font: { family: 'Share Tech Mono', size: 9 },
+                                maxTicksLimit: 4,
+                                callback: v => Number.isInteger(v) ? v : parseFloat(v).toFixed(1)
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        const loadChart  = makeChart('loadChart',  '#ffb300', 0, 100);
+        const tempChart  = makeChart('tempChart',  '#ff8c00', null, null);
+        const ramChart   = makeChart('ramChart',   '#aacc00', null, null);
+        const powerChart = makeChart('powerChart', '#ff4400', 0, null);
+
+        function estimatePower(load) {
+            return IDLE_W + (parseFloat(load) / 100) * (TDP - IDLE_W);
+        }
+
+        function getTimeLabel(t) {
+            if (!t) return '';
+            const parts = t.split(' ');
+            return (parts.length > 1 ? parts[1] : t).substring(0, 5);
+        }
+
+        function updateChart(chart, labels, data) {
+            chart.data.labels = labels;
+            chart.data.datasets[0].data = data;
+            chart.update('none');
+        }
+
+        async function sync() {
+            try {
+                const res = await fetch(`${API}/api/history?hours=${activeHours}`);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const all = await res.json();
+                if (!Array.isArray(all) || all.length === 0) return;
+                const labels = all.map(r => getTimeLabel(r.time));
+                const loads  = all.map(r => parseFloat(r.load) || 0);
+                const temps  = all.map(r => parseFloat(r.temp) || 0);
+                const rams   = all.map(r => parseFloat(r.ram)  || 0);
+                const powers = loads.map(l => estimatePower(l).toFixed(2));
+                updateChart(loadChart,  labels, loads);
+                updateChart(tempChart,  labels, temps);
+                updateChart(ramChart,   labels, rams);
+                updateChart(powerChart, labels, powers);
+                const last = all[all.length - 1];
+                if (!last) return;
+                const currentPower = estimatePower(parseFloat(last.load) || 0);
+                document.getElementById('cpu-temp').innerText  = (last.temp ?? '--') + '°C';
+                document.getElementById('ram-free').innerText  = (last.ram  ?? '--') + 'MB';
+                document.getElementById('cpu-load').innerText  = (last.load ?? '--') + '%';
+                document.getElementById('est-power').innerText = currentPower.toFixed(1) + 'W';
+                document.getElementById('cpu-temp').classList.toggle('warn', parseFloat(last.temp) >= 60);
+                document.getElementById('error').style.display = 'none';
+            } catch (err) {
+                const el = document.getElementById('error');
+                el.style.display = 'block';
+                el.innerText = `>> ERROR: ${err.message}`;
+            }
+        }
+
+        async function syncEnergy() {
+            try {
+                const res = await fetch(`${API}/api/energy`);
+                if (!res.ok) return;
+                const data = await res.json();
+                document.getElementById('energy-used').innerText = data.totalKwh + ' kWh';
+                if (data.since) {
+                    document.getElementById('energy-since').innerText =
+                        'SINCE BOOT // ' + data.readings + ' READINGS';
+                }
+            } catch (e) { console.error('Energy error:', e); }
+        }
+
+        async function syncDocker() {
+            try {
+                const res = await fetch(`${API}/api/docker`);
+                if (!res.ok) return;
+                const containers = await res.json();
+                const grid = document.getElementById('docker-grid');
+                if (!containers.length) {
+                    grid.innerHTML = '<div class="empty">NO CONTAINERS RUNNING</div>';
+                    return;
+                }
+                grid.innerHTML = containers.map(c => {
+                    const memPct = parseFloat(c.memPerc) || 0;
+                    const barClass = memPct > 80 ? 'high' : '';
+                    return `
+                    <div class="docker-card">
+                        <div class="docker-name">
+                            <span class="docker-status"></span>${c.name.replace('deltabot_', '')}
+                        </div>
+                        <div class="docker-row"><span>CPU</span><span>${c.cpu}</span></div>
+                        <div class="docker-row"><span>RAM</span><span>${c.memUsed}</span></div>
+                        <div class="docker-row"><span>MEM%</span><span>${c.memPerc}</span></div>
+                        <div class="bar-track">
+                            <div class="bar-fill ${barClass}" style="width:${Math.min(memPct,100)}%"></div>
+                        </div>
+                    </div>`;
+                }).join('');
+            } catch (e) { console.error('Docker error:', e); }
+        }
+
+        async function syncProcesses() {
+            try {
+                const res = await fetch(`${API}/api/processes`);
+                if (!res.ok) return;
+                const procs = await res.json();
+                const tbody = document.getElementById('proc-tbody');
+                if (!procs.length) {
+                    tbody.innerHTML = '<tr><td colspan="3" class="empty">NO DATA</td></tr>';
+                    return;
+                }
+                tbody.innerHTML = procs.map(p => `
+                    <tr>
+                        <td>${p.name.substring(0, 18)}</td>
+                        <td class="${parseFloat(p.cpu) > 10 ? '' : 'dim'}">${p.cpu}%</td>
+                        <td class="${parseFloat(p.mem) > 20 ? '' : 'dim'}">${p.mem}%</td>
+                    </tr>
+                `).join('');
+            } catch (e) { console.error('Processes error:', e); }
+        }
+
+        // Graph range buttons
+        document.querySelectorAll('.graph-filter').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.graph-filter').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                activeHours = parseInt(btn.dataset.hours);
+                sync();
+            });
+        });
+
+        let BOOT_TIME = null;
+
+        async function fetchBootTime() {
+            try {
+                const res = await fetch(`${API}/api/boottime`);
+                const data = await res.json();
+                BOOT_TIME = new Date(data.bootTime);
+            } catch (e) { console.error('Could not fetch boot time:', e); }
+        }
+
+        function updateUptime() {
+            if (!BOOT_TIME) return;
+            const now = new Date();
+            const diff = Math.floor((now - BOOT_TIME) / 1000);
+            const days    = Math.floor(diff / 86400);
+            const hours   = Math.floor((diff % 86400) / 3600);
+            const minutes = Math.floor((diff % 3600) / 60);
+            const secs    = diff % 60;
+            let str = '';
+            if (days > 0)    str += days + 'd ';
+            if (hours > 0)   str += hours + 'h ';
+            if (minutes > 0) str += minutes + 'm ';
+            str += secs + 's';
+            document.getElementById('uptime').innerText = str;
+        }
+
+        fetchBootTime().then(() => setInterval(updateUptime, 1000));
+        setInterval(fetchBootTime, 3600000);
+
+        sync();
+        syncEnergy();
+        syncDocker();
+        syncProcesses();
+
+        setInterval(sync, 30000);
+        setInterval(syncEnergy, 30000);
+        setInterval(syncDocker, 10000);
+        setInterval(syncProcesses, 10000);
+
+        // LIFETIME ENERGY
+        let energyMode = 'daily';
+        let lifetimeData = [];
+
+        const COLORS = {
+            daily:   { bg: '#ff440088', bgAlt: '#ff4400cc', border: '#ff4400' },
+            weekly:  { bg: '#ffb30088', bgAlt: '#ffb300cc', border: '#ffb300' },
+            monthly: { bg: '#00ccff88', bgAlt: '#00ccffcc', border: '#00ccff' }
+        };
+
+        const energyTotalChart = new Chart(document.getElementById('energyTotalChart').getContext('2d'), {
+            type: 'bar',
+            data: {
+                labels: [],
+                datasets: [{
+                    data: [],
+                    backgroundColor: [],
+                    borderColor: [],
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                animation: false, responsive: true, maintainAspectRatio: true,
+                aspectRatio: window.innerWidth < 480 ? 2 : 3,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { grid: { display: false }, ticks: { color: '#7a5200', font: { family: 'Share Tech Mono', size: 9 } } },
+                    y: { grid: { color: '#1e0f00' }, ticks: { color: '#7a5200', font: { family: 'Share Tech Mono', size: 9 } } }
+                }
+            }
+        });
+
+        async function syncLifetimeEnergy() {
+            try {
+                const res = await fetch(`${API}/api/energy/lifetime`);
+                if (!res.ok) return;
+                const data = await res.json();
+                document.getElementById('lifetime-energy').innerText = parseFloat(data.lifetime).toFixed(3) + ' kWh';
+                lifetimeData = data.daily;
+                updateLifetimeChart();
+            } catch (e) { console.error('Lifetime energy error:', e); }
+        }
+
+        function updateLifetimeChart() {
+            let labels = [];
+            let values = [];
+
+            if (energyMode === 'daily') {
+                const sliced = lifetimeData.slice(-30);
+                labels = sliced.map(d => d.date.substring(5));
+                values = sliced.map(d => parseFloat(d.kwh).toFixed(3));
+                document.getElementById('energy-chart-title').innerText = 'DAILY ENERGY (kWh) — LAST 30 DAYS';
+
+            } else if (energyMode === 'weekly') {
+                const weeks = {};
+                lifetimeData.forEach(d => {
+                    const date = new Date(d.date);
+                    const monday = new Date(date);
+                    monday.setDate(date.getDate() - ((date.getDay() + 6) % 7));
+                    const key = monday.toISOString().split('T')[0];
+                    weeks[key] = (weeks[key] || 0) + parseFloat(d.kwh);
+                });
+                const sorted = Object.entries(weeks).sort((a, b) => a[0].localeCompare(b[0])).slice(-14);
+                labels = sorted.map(([k]) => k.substring(5));
+                values = sorted.map(([, v]) => v.toFixed(3));
+                document.getElementById('energy-chart-title').innerText = 'WEEKLY ENERGY (kWh) — LAST 14 WEEKS';
+
+            } else if (energyMode === 'monthly') {
+                const months = {};
+                lifetimeData.forEach(d => {
+                    const key = d.date.substring(0, 7);
+                    months[key] = (months[key] || 0) + parseFloat(d.kwh);
+                });
+                const sorted = Object.entries(months).sort((a, b) => a[0].localeCompare(b[0])).slice(-12);
+                labels = sorted.map(([k]) => k);
+                values = sorted.map(([, v]) => v.toFixed(3));
+                document.getElementById('energy-chart-title').innerText = 'MONTHLY ENERGY (kWh) — LAST 12 MONTHS';
+            }
+
+            const c = COLORS[energyMode];
+            energyTotalChart.data.labels = labels;
+            energyTotalChart.data.datasets[0].data = values;
+            energyTotalChart.data.datasets[0].backgroundColor = labels.map((_, i) =>
+                i % 2 === 0 ? c.bg : c.bgAlt
+            );
+            energyTotalChart.data.datasets[0].borderColor = c.border;
+            energyTotalChart.update('none');
+        }
+
+        // Energy filter buttons
+        document.querySelectorAll('.energy-filter').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                document.querySelectorAll('.energy-filter').forEach(b => b.classList.remove('active'));
+                e.target.classList.add('active');
+                energyMode = e.target.dataset.mode;
+                updateLifetimeChart();
+            });
+        });
+
+        syncLifetimeEnergy();
+        setInterval(syncLifetimeEnergy, 600000);
+
+// REPORT GENERATOR
+function gatherReportData() {
+    return {
+        generated_at: new Date().toLocaleString(),
+        system: {
+            cpu_temp: document.getElementById('cpu-temp').innerText,
+            ram_free: document.getElementById('ram-free').innerText,
+            cpu_load: document.getElementById('cpu-load').innerText,
+            est_power: document.getElementById('est-power').innerText,
+            uptime: document.getElementById('uptime').innerText
+        },
+        energy: {
+            session_kwh: document.getElementById('energy-used').innerText,
+            lifetime_kwh: document.getElementById('lifetime-energy').innerText
+        },
+        docker: [...document.querySelectorAll('.docker-card')].map(card => ({
+            name: card.querySelector('.docker-name').innerText.trim(),
+            cpu: card.querySelectorAll('.docker-row span')[1]?.innerText || '--',
+            ram: card.querySelectorAll('.docker-row span')[3]?.innerText || '--',
+            mem_pct: card.querySelectorAll('.docker-row span')[5]?.innerText || '--'
+        })),
+        processes: [...document.querySelectorAll('#proc-tbody tr')].map(row => {
+            const cells = row.querySelectorAll('td');
+            return {
+                name: cells[0]?.innerText || '',
+                cpu: cells[1]?.innerText || '',
+                mem: cells[2]?.innerText || ''
+            };
+        }).filter(p => p.name && p.name !== 'LOADING...' && p.name !== 'NO DATA')
+    };
+}
+
+function downloadFile(content, filename, mime) {
+    const blob = new Blob([content], { type: mime });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
+}
+
+function getFilename(ext) {
+    const d = new Date().toISOString().split('T')[0];
+    return `deltavare-report-${d}.${ext}`;
+}
+
+document.getElementById('dl-json').addEventListener('click', () => {
+    const data = gatherReportData();
+    downloadFile(JSON.stringify(data, null, 2), getFilename('json'), 'application/json');
+});
+
+document.getElementById('dl-csv').addEventListener('click', () => {
+    const d = gatherReportData();
+    const lines = [
+        '== SYSTEM ==',
+        `CPU Temp,${d.system.cpu_temp}`,
+        `RAM Free,${d.system.ram_free}`,
+        `CPU Load,${d.system.cpu_load}`,
+        `Est Power,${d.system.est_power}`,
+        `Uptime,${d.system.uptime}`,
+        '',
+        '== ENERGY ==',
+        `Session,${d.energy.session_kwh}`,
+        `Lifetime,${d.energy.lifetime_kwh}`,
+        '',
+        '== DOCKER ==',
+        'Name,CPU,RAM,MEM%',
+        ...d.docker.map(c => `${c.name},${c.cpu},${c.ram},${c.mem_pct}`),
+        '',
+        '== PROCESSES ==',
+        'Name,CPU%,MEM%',
+        ...d.processes.map(p => `${p.name},${p.cpu},${p.mem}`)
+    ];
+    downloadFile(lines.join('\n'), getFilename('csv'), 'text/csv');
+});
+
+document.getElementById('dl-txt').addEventListener('click', () => {
+    const d = gatherReportData();
+    const lines = [
+        'DELTAVARE PULSE — SYSTEM REPORT',
+        '================================',
+        `Generated : ${d.generated_at}`,
+        '',
+        '// SYSTEM',
+        `CPU Temp  : ${d.system.cpu_temp}`,
+        `RAM Free  : ${d.system.ram_free}`,
+        `CPU Load  : ${d.system.cpu_load}`,
+        `Est Power : ${d.system.est_power}`,
+        `Uptime    : ${d.system.uptime}`,
+        '',
+        '// ENERGY',
+        `Session   : ${d.energy.session_kwh}`,
+        `Lifetime  : ${d.energy.lifetime_kwh}`,
+        '',
+        '// DOCKER CONTAINERS',
+        ...d.docker.map(c => `  ${c.name.padEnd(20)} CPU: ${c.cpu.padEnd(8)} RAM: ${c.ram.padEnd(12)} MEM: ${c.mem_pct}`),
+        '',
+        '// TOP PROCESSES',
+        ...d.processes.map(p => `  ${p.name.padEnd(20)} CPU: ${p.cpu.padEnd(8)} MEM: ${p.mem}`),
+        '',
+        '================================',
+        'DELTAVARE SOLUTIONS // HP PRO 3300 // i3-2120'
+    ];
+    downloadFile(lines.join('\n'), getFilename('txt'), 'text/plain');
+});
+
+document.getElementById('dl-pdf').addEventListener('click', () => {
+    const d = gatherReportData();
+    const html = `<!DOCTYPE html><html><head><meta charset="UTF-8">
+    <style>
+        body { font-family: monospace; background: #0d0800; color: #ffb300; padding: 24px; }
+        h1 { letter-spacing: 4px; border-bottom: 1px solid #7a4d00; padding-bottom: 8px; }
+        h2 { color: #7a5200; font-size: 0.8rem; letter-spacing: 2px; margin: 16px 0 8px; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+        td, th { padding: 4px 8px; border-bottom: 1px solid #2a1500; text-align: left; }
+        th { color: #7a5200; }
+        .meta { color: #7a5200; font-size: 0.7rem; margin-bottom: 16px; }
+    </style></head><body>
+    <h1>DELTAVARE PULSE</h1>
+    <p class="meta">Generated: ${d.generated_at}</p>
+    <h2>// SYSTEM</h2>
+    <table>
+        <tr><th>Metric</th><th>Value</th></tr>
+        <tr><td>CPU Temp</td><td>${d.system.cpu_temp}</td></tr>
+        <tr><td>RAM Free</td><td>${d.system.ram_free}</td></tr>
+        <tr><td>CPU Load</td><td>${d.system.cpu_load}</td></tr>
+        <tr><td>Est. Power</td><td>${d.system.est_power}</td></tr>
+        <tr><td>Uptime</td><td>${d.system.uptime}</td></tr>
+    </table>
+    <h2>// ENERGY</h2>
+    <table>
+        <tr><th>Type</th><th>Value</th></tr>
+        <tr><td>Session</td><td>${d.energy.session_kwh}</td></tr>
+        <tr><td>Lifetime</td><td>${d.energy.lifetime_kwh}</td></tr>
+    </table>
+    <h2>// DOCKER CONTAINERS</h2>
+    <table>
+        <tr><th>Name</th><th>CPU</th><th>RAM</th><th>MEM%</th></tr>
+        ${d.docker.map(c => `<tr><td>${c.name}</td><td>${c.cpu}</td><td>${c.ram}</td><td>${c.mem_pct}</td></tr>`).join('')}
+    </table>
+    <h2>// TOP PROCESSES</h2>
+    <table>
+        <tr><th>Name</th><th>CPU%</th><th>MEM%</th></tr>
+        ${d.processes.map(p => `<tr><td>${p.name}</td><td>${p.cpu}</td><td>${p.mem}</td></tr>`).join('')}
+    </table>
+    </body></html>`;
+
+    const win = window.open('', '_blank');
+    win.document.write(html);
+    win.document.close();
+    win.print();
+});
+
+    </script>
+</body>
+</html>
